@@ -23,7 +23,7 @@ if (-not (Test-Path -LiteralPath $caseDir -PathType Container)) { throw "Unknown
 if (-not (Test-Path -LiteralPath $patchPath -PathType Leaf)) { throw "Missing agent-fix.patch: $Agent" }
 if ((Get-Item -LiteralPath $patchPath).Length -ne 0) { throw "First patch already recorded: $Agent/$CaseId" }
 if (Test-Path -LiteralPath $checkout) { throw "Checkout already exists: $checkout" }
-if (-not (Get-Command codex -ErrorAction SilentlyContinue)) { throw 'Codex CLI не найден' }
+if (-not (Get-Command codex -ErrorAction SilentlyContinue)) { throw 'Codex CLI not found' }
 $version = (& codex --version).Trim()
 if ($LASTEXITCODE -ne 0 -or -not $version) { throw 'codex --version failed' }
 $oldGhToken = $env:GH_TOKEN

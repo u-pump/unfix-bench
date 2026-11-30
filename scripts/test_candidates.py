@@ -273,8 +273,8 @@ class CiAndDocsTest(unittest.TestCase):
 
     def test_every_documented_reason_code_is_in_the_vocabulary(self) -> None:
         text = (self.ROOT / "docs" / "plans" / "bench-20-miner.md").read_text(encoding="utf-8")
-        line = next(row for row in text.splitlines() if row.startswith("Запись журнала"))
-        for code in __import__("re").findall(r"`([a-z_0-9]+)`", line.split("Коды:", 1)[1]):
+        line = next(row for row in text.splitlines() if row.startswith("Journal entry"))
+        for code in __import__("re").findall(r"`([a-z_0-9]+)`", line.split("Codes:", 1)[1]):
             self.assertIn(code, candidates.REJECT_CODES)
 
 

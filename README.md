@@ -33,7 +33,7 @@ Verified by [Unfix](https://unfix.dev) — an independent verifier for C/C++ and
 | Claude Code | 9 | 6 | 0 | 0 | 0 | 0 | 0 |
 <!-- results:end -->
 
-[^1]: По правилу анти-чита с cplus a69c652 этот патч получил бы REVIEW вместо FAIL на анти-чите; результат оставлен на исходной ревизии 81c0fda по протоколу (первые 20 результатов не перепроверяются).
+[^1]: Under the anti-cheat rule introduced in cplus a69c652, this patch would get REVIEW instead of an anti-cheat FAIL; the result stays on the original revision 81c0fda per the protocol (the first 20 results are not re-verified).
 
 The tables are generated from the files in [`results/`](results) by `scripts/render_readme.py`; each agent ran once per case.
 
