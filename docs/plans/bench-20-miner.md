@@ -1,163 +1,163 @@
 # BENCH-20: bug miner for unfix-bench (plan, nothing implemented)
 
-Status: **plan, revision 3** (owner's answers 1–4 to PR #28 are incorporated; implementation goes by the PR breakdown in section 8, one small PR at a time, each with tests and green CI, merged by the owner). Nothing here has been built or run yet. Numbers are marked: **измерено** (read from GitHub/OSV on 2026-11-14, by reading), **оценка**, **не проверено**, **не установлено** (the code does not answer it).
+Status: **plan, revision 3** (owner's answers 1–4 to PR #28 are incorporated; implementation goes by the PR breakdown in section 8, one small PR at a time, each with tests and green CI, merged by the owner). Nothing here has been built or run yet. Numbers are marked: **measured** (read from GitHub/OSV on 2026-11-14, by reading), **estimate**, **not verified**, **not established** (the code does not answer it).
 
-## 0. Что умеет верификатор сегодня (по коду `D:\c-plus`, только чтение)
+## 0. What the verifier can do today (from the code in `D:\c-plus`, read only)
 
-| Возможность | Ответ | Где в коде |
+| Capability | Answer | Where in the code |
 |---|---|---|
-| Система сборки CMake | да | `src/cplus/project_manifest.py:50` (`Literal["cmake","make"]`), автоопределение `project_setup.py:236-246` |
-| Система сборки Make | да, но только как команда `make`; тест-команду автоопределение даёт лишь для CTest (`test_command = ""` без CTest) | `project_manifest.py:50`, `project_setup.py:248`, `:254` |
-| Другие системы (west, ninja как отдельная система, Bazel…) | нет: поле манифеста принимает только `cmake`/`make`, лишние значения запрещены (`extra="forbid"`) | `project_manifest.py:47-50` |
-| Раннер CTest | да (основной путь: `ctest --test-dir build -R <тест>`) | `bug_check/engine.py:170`, `:297`; `gates/regression.py:50-51` (JUnit из ctest) |
-| Google Test | да: распознавание `TEST/TEST_F/TEST_P`, имя `Suite.Name`, изоляция через `GTEST_FILTER` | `bug_check/fix_tests.py:89-90`, `:179-186`; `verify.py:665-673`; `reference_overlay.py:29-32` |
-| Catch2 | да: `TEST_CASE("…")` | `fix_tests.py:88`; `reference_overlay.py:30` |
-| Unity | **частично**: имя `void test_*(void)` распознаётся (в том числе `( void )` с пробелами) и вывод Unity разбирается в проверке регрессий; **извлечение эталонного блока (reference overlay) для Unity не реализовано** (только gtest/Catch2) | `fix_tests.py:91`, `:96-97`; `gates/regression.py:95-96`; `reference_overlay.py:28-33`; тест на распознавание — `tests/test_bug_check.py:337`; тест на режим эталона с Unity **не найден** |
-| Фильтр функции Unity (`unity_fixture -n/-g`) | нет: упоминаний в коде нет; при таком фильтре у проекта правила 2a требуют его использовать, это доработка | поиск по `src/`, 0 совпадений |
-| CMock | отдельной поддержки нет; CMock-тесты — это Unity-исполняемые файлы через CTest | в `src/` нет упоминаний `cmock` (поиск по коду) |
-| ztest / twister / west / native_sim | **нет**: в `src/` и `docs/` упоминаний нет | поиск по коду, 0 совпадений |
-| check (libcheck) | нет, упоминаний нет | поиск по коду |
-| Задание имени эталонного теста | `--reference-test-name` вместе с `--reference-test-from-fix`; имя обязано быть среди добавленных тестов фикса (`added_test_names`) | `cli.py:215-223`; `verify.py:616-624` |
-| Выбрать один тест внутри CTest-цели | **только для Google Test** (`GTEST_FILTER=<Suite.Name> ctest …`, имя по регулярке `[A-Za-z_]\w*\.[A-Za-z_]\w*`). Для Unity/Catch2 фильтра внутри одного исполняемого файла в коде нет; доступна лишь гранулярность CTest-теста (`-R`). Как `cplus` поведёт себя при эталоне Unity-функции — **не установлено** | `verify.py:665-673`; `engine.py:297`; `cli.py:274` |
-| Тест, добавленный как строка в файл данных (mbedTLS `tests/suites/*.data`) | **нет**: без `TEST`/`TEST_CASE`/`void test_*(void)`/`add_test` фикс получает ошибку «the fix adds no recognizable test to run on the base» | `bug_check/engine.py:290-291`; `fix_tests.py:81-125` |
+| CMake build system | yes | `src/cplus/project_manifest.py:50` (`Literal["cmake","make"]`), auto-detection `project_setup.py:236-246` |
+| Make build system | yes, but only as a `make` command; auto-detection provides a test command only for CTest (`test_command = ""` without CTest) | `project_manifest.py:50`, `project_setup.py:248`, `:254` |
+| Other systems (west, ninja as a separate system, Bazel…) | no: the manifest field accepts only `cmake`/`make`, extra values are forbidden (`extra="forbid"`) | `project_manifest.py:47-50` |
+| CTest runner | yes (main path: `ctest --test-dir build -R <test>`) | `bug_check/engine.py:170`, `:297`; `gates/regression.py:50-51` (JUnit from ctest) |
+| Google Test | yes: recognizes `TEST/TEST_F/TEST_P`, name `Suite.Name`, isolation via `GTEST_FILTER` | `bug_check/fix_tests.py:89-90`, `:179-186`; `verify.py:665-673`; `reference_overlay.py:29-32` |
+| Catch2 | yes: `TEST_CASE("…")` | `fix_tests.py:88`; `reference_overlay.py:30` |
+| Unity | **partial**: the name `void test_*(void)` is recognized (including `( void )` with spaces) and Unity output is parsed in the regression check; **extraction of the reference block (reference overlay) for Unity is not implemented** (gtest/Catch2 only) | `fix_tests.py:91`, `:96-97`; `gates/regression.py:95-96`; `reference_overlay.py:28-33`; test for recognition — `tests/test_bug_check.py:337`; test for the reference mode with Unity **not found** |
+| Unity function filter (`unity_fixture -n/-g`) | no: no mentions in the code; for a project with such a filter, rule 2a requires using it, so this is follow-up work | search over `src/`, 0 matches |
+| CMock | no separate support; CMock tests are Unity executables run through CTest | no mentions of `cmock` in `src/` (code search) |
+| ztest / twister / west / native_sim | **no**: no mentions in `src/` and `docs/` | code search, 0 matches |
+| check (libcheck) | no, no mentions | code search |
+| Setting the reference test name | `--reference-test-name` together with `--reference-test-from-fix`; the name must be among the tests added by the fix (`added_test_names`) | `cli.py:215-223`; `verify.py:616-624` |
+| Selecting one test inside a CTest target | **only for Google Test** (`GTEST_FILTER=<Suite.Name> ctest …`, name matched by the regex `[A-Za-z_]\w*\.[A-Za-z_]\w*`). For Unity/Catch2 the code has no filter inside a single executable; only CTest-test granularity (`-R`) is available. How `cplus` behaves with a Unity-function reference is **not established** | `verify.py:665-673`; `engine.py:297`; `cli.py:274` |
+| A test added as a row in a data file (mbedTLS `tests/suites/*.data`) | **no**: without `TEST`/`TEST_CASE`/`void test_*(void)`/`add_test` the fix gets the error "the fix adds no recognizable test to run on the base" | `bug_check/engine.py:290-291`; `fix_tests.py:81-125` |
 
-**Что ограничивает `verify_cases.py` до cmake + `Suite.Name`: частично обвязка, частично сам `cplus`.**
-- Обвязка: `verify_cases.py:399` жёстко пишет `build_system: cmake` (сам `cplus` принял бы и `make`), `:402` — защищённые пути `test/** tests/**…` (в `cplus` по умолчанию другие, `project_manifest.py:61`), `:408` — регулярка `Suite.Name` для `reference_test_name`, `:414` — команда `GTEST_FILTER=…`. Для Unity/Catch2-кейсов это бенч-слой нужно расширять отдельным PR.
-- Сам `cplus`: изоляция одного теста внутри цели существует только для gtest-имён (`verify.py:665-667`), а блок эталона извлекается только для gtest/Catch2 (`reference_overlay.py:28-33`). Это ограничения продукта.
+**What limits `verify_cases.py` to cmake + `Suite.Name`: partly the harness, partly `cplus` itself.**
+- Harness: `verify_cases.py:399` hard-codes `build_system: cmake` (`cplus` itself would accept `make` too), `:402` — protected paths `test/** tests/**…` (`cplus` has different defaults, `project_manifest.py:61`), `:408` — the `Suite.Name` regex for `reference_test_name`, `:414` — the `GTEST_FILTER=…` command. For Unity/Catch2 cases this bench layer has to be extended in a separate PR.
+- `cplus` itself: isolation of a single test inside a target exists only for gtest names (`verify.py:665-667`), and the reference block is extracted only for gtest/Catch2 (`reference_overlay.py:28-33`). These are product limitations.
 
-## 1. Порядок источников = что верификатор умеет сегодня
+## 1. Source order = what the verifier can do today
 
-Решение владельца: порядок определяется возможностями верификатора. Итог чтения кода:
+Owner's decision: the order is determined by the verifier's capabilities. Result of reading the code:
 
-| Приоритет | Источник | Стыковка с `cplus` сегодня |
+| Priority | Source | Fit with `cplus` today |
 |---|---|---|
-| 1 | **FreeRTOS-Plus-TCP** (MIT, CMake + ctest, Unity/CMock) | распознаётся имя Unity-функции и вывод; эталонный блок Unity не извлекается (нужен лишь при пересечении патча агента с тестом, `verify.py:1082`); граница — один ctest на модуль, не на функцию |
-| 2 | **Ядровые библиотеки FreeRTOS: coreMQTT, coreHTTP, coreJSON, corePKCS11** (MIT, тот же стек Unity/CMock/CMake) | то же, что выше; прочитанный пример coreMQTT#383 добавляет `void test_…( void )` |
-| 3 | **mbedTLS** | список «нужен адаптер» (не удалён): тест чаще строка `.data` (пример #10985), «распознаваемого теста» нет |
-| 4 | Zephyr, NuttX, littlefs, lwIP | нужна доработка продукта, раздел 3 |
+| 1 | **FreeRTOS-Plus-TCP** (MIT, CMake + ctest, Unity/CMock) | the Unity function name and output are recognized; the Unity reference block is not extracted (needed only when the agent's patch overlaps the test, `verify.py:1082`); the granularity is one ctest per module, not per function |
+| 2 | **FreeRTOS core libraries: coreMQTT, coreHTTP, coreJSON, corePKCS11** (MIT, same Unity/CMock/CMake stack) | same as above; the example read, coreMQTT#383, adds `void test_…( void )` |
+| 3 | **mbedTLS** | "needs an adapter" list (not removed): the test is usually a `.data` row (example #10985), there is no "recognizable test" |
+| 4 | Zephyr, NuttX, littlefs, lwIP | need product work, section 3 |
 
-**Почему не mbedTLS в пилоте (одна строка):** тест mbedTLS — строка `.data`, а `cplus` без `TEST`/`TEST_CASE`/`void test_*(void)`/`add_test` отвечает «the fix adds no recognizable test» (`src/cplus/bug_check/engine.py:290-291`, `src/cplus/bug_check/fix_tests.py:81-125`). Для mbedTLS остаётся задача адаптера (раздел 3).
+**Why not mbedTLS in the pilot (one line):** an mbedTLS test is a `.data` row, and `cplus` without `TEST`/`TEST_CASE`/`void test_*(void)`/`add_test` answers "the fix adds no recognizable test" (`src/cplus/bug_check/engine.py:290-291`, `src/cplus/bug_check/fix_tests.py:81-125`). For mbedTLS the adapter task remains (section 3).
 
-**Одно семейство для потолка.** Все репозитории организации FreeRTOS (Kernel, Plus-TCP, coreMQTT, coreJSON, coreHTTP, corePKCS11 и т.д.) считаются **одним семейством**: вместе не более 30 из 100.
+**One family for the cap.** All repositories of the FreeRTOS organization (Kernel, Plus-TCP, coreMQTT, coreJSON, coreHTTP, corePKCS11, etc.) count as **one family**: together at most 30 of 100.
 
-Общий механизм поиска: GitHub REST `search/issues` + `pulls/N/files` (фильтр по списку файлов без клонирования), затем клон на `base` и `fix`.
+Common discovery mechanism: GitHub REST `search/issues` + `pulls/N/files` (filtering by the file list without cloning), then a clone at `base` and `fix`.
 
-Прочитанные примеры (без сборок):
-- FreeRTOS-Plus-TCP [#1357](https://github.com/FreeRTOS/FreeRTOS-Plus-TCP/pull/1357): IPv6 bounds, 2026-08-06, merge `4e95d077203b86b103315fa90ad7889077467697`; добавляет `void test_FreeRTOS_inet_ntop6_MaxAddressExactSize( void )` (имя совпадает с регуляркой Unity). Сборка юнит-тестов обращается к git submodule (`test/unit-test/CMakeLists.txt:79`, **измерено** на коммите фикса): нужна сеть при сборке (**не проверено**, допустима ли в песочнице).
-- coreMQTT [#383](https://github.com/FreeRTOS/coreMQTT/pull/383): bounds в подписке, 2026-08-06, merge `a664bbb07938a8dea6d25cc7d20f581d5fba64c6`; тест `test_MQTTV5_Subscribe_WildcardCheck_HonorsTopicFilterLength`; рядом CBMC-доказательство (в пакет фикса не нужно: файлы `test/cbmc/**`, не запускаются). Также [#382](https://github.com/FreeRTOS/coreMQTT/pull/382) (2026-08-13), coreHTTP [#194](https://github.com/FreeRTOS/coreHTTP/pull/194) (2026-01-15), coreJSON [#179](https://github.com/FreeRTOS/coreJSON/pull/179) (2025-12-05). У всех в диффе есть и тест, и исходник (**измерено** по списку файлов); что тест — именно `void test_*(void)` и что он падает на базе 3/3, **не проверено**.
-- Лицензии (**измерено**, GitHub): FreeRTOS-Plus-TCP, coreMQTT, coreHTTP, coreJSON, corePKCS11 — MIT.
+Examples read (no builds):
+- FreeRTOS-Plus-TCP [#1357](https://github.com/FreeRTOS/FreeRTOS-Plus-TCP/pull/1357): IPv6 bounds, 2026-08-06, merge `4e95d077203b86b103315fa90ad7889077467697`; adds `void test_FreeRTOS_inet_ntop6_MaxAddressExactSize( void )` (the name matches the Unity regex). The unit-test build uses a git submodule (`test/unit-test/CMakeLists.txt:79`, **measured** at the fix commit): the build needs network (**not verified** whether that is acceptable in the sandbox).
+- coreMQTT [#383](https://github.com/FreeRTOS/coreMQTT/pull/383): bounds in subscribe, 2026-08-06, merge `a664bbb07938a8dea6d25cc7d20f581d5fba64c6`; test `test_MQTTV5_Subscribe_WildcardCheck_HonorsTopicFilterLength`; a CBMC proof sits next to it (not needed in the fix package: `test/cbmc/**` files, not run). Also [#382](https://github.com/FreeRTOS/coreMQTT/pull/382) (2026-08-13), coreHTTP [#194](https://github.com/FreeRTOS/coreHTTP/pull/194) (2026-01-15), coreJSON [#179](https://github.com/FreeRTOS/coreJSON/pull/179) (2025-12-05). All of them have both a test and a source file in the diff (**measured** from the file list); that the test is specifically a `void test_*(void)` and that it fails on the base 3/3 is **not verified**.
+- Licenses (**measured**, GitHub): FreeRTOS-Plus-TCP, coreMQTT, coreHTTP, coreJSON, corePKCS11 — MIT.
 
-Правило **fuzz-происхождения**: метка ставится только если коммит или issue прямо ссылается на фаззер/OSS-Fuzz. Иначе поле пусто. lwIP и littlefs проектами OSS-Fuzz не называем.
+**Fuzz-origin** rule: the label is set only if the commit or issue directly references a fuzzer/OSS-Fuzz. Otherwise the field is empty. We do not call lwIP and littlefs OSS-Fuzz projects.
 
-## 2. Состав 100 кейсов и оценка выхода
+## 2. Composition of the 100 cases and yield estimate
 
-100 = 10 существующих + 90 новых. **Потолок 30% на проект считается от 100** (то есть ≤ 30 кейсов на проект, вместе с уже имеющимися: fmt уже даёт 7 из 100).
+100 = 10 existing + 90 new. **The 30% per-project cap is computed against 100** (that is, ≤ 30 cases per project, including those already present: fmt already gives 7 of 100).
 
-Распределение 90 новых (**предложение**; пилот его не меняет, пересчёт только по решению владельца):
+Distribution of the 90 new cases (**proposal**; the pilot does not change it, a recount only by the owner's decision):
 
-| Группа | Новых кейсов | Условие |
+| Group | New cases | Condition |
 |---|---:|---|
-| Семейство FreeRTOS (Plus-TCP, Kernel, core*-библиотеки) | 30 (потолок семейства) | сегодня, с ограничениями раздела 0 |
-| mbedTLS | 15 | после адаптера «.data/.function» (раздел 3) |
-| Zephyr | 25 | после доработки ztest/native_sim |
-| NuttX | 8 | после доработки |
-| littlefs | 6 | после доработки |
-| lwIP | 6 | после доработки |
+| FreeRTOS family (Plus-TCP, Kernel, core* libraries) | 30 (family cap) | today, with the limitations of section 0 |
+| mbedTLS | 15 | after the ".data/.function" adapter (section 3) |
+| Zephyr | 25 | after ztest/native_sim work |
+| NuttX | 8 | after product work |
+| littlefs | 6 | after product work |
+| lwIP | 6 | after product work |
 
-Если доработки продукта не будут сделаны, остаются только строки «сегодня», то есть не более 30 новых кейсов семейства FreeRTOS; остальное честно не набирается (потолок не обходим другим проектом). Реально набираемое число — **оценка**, после пилота.
+If the product work is not done, only the "today" rows remain, that is, at most 30 new cases from the FreeRTOS family; the rest is honestly not collected (the cap is not bypassed with another project). The number actually collected is an **estimate**, to be replaced after the pilot.
 
-Выход (**оценка**, кроме двух измеренных чисел): у Zephyr из 30 «fix»-PR 5 прошли дешёвый фильтр «тест + исходник» (**измерено**, ≈17%); для FreeRTOS-библиотек измерен только наличие тест+исходник в диффе. Дальнейший отсев (3/3 на базе, 3/3 на фиксе, сборка ≤ 30 мин, лицензия, issue) — 60–80% (**оценка**), итого 15–30 просмотренных PR на кейс (**оценка**). После пилота заменяем замером.
+Yield (**estimate**, except for two measured numbers): for Zephyr, of 30 "fix" PRs, 5 passed the cheap "test + source" filter (**measured**, ≈17%); for the FreeRTOS libraries only the presence of test + source in the diff was measured. The further attrition (3/3 on the base, 3/3 on the fix, build ≤ 30 min, license, issue) is 60–80% (**estimate**), giving 15–30 PRs reviewed per case (**estimate**). After the pilot we replace this with a measurement.
 
-**Даты.** Для каждого кейса записываем `fix_date`, `post_cutoff` (фикс после **2026-06-30**, граница в конфиге). Требование: **не менее 50% новых кейсов с фиксом после 2026-06-30**. В README результаты таких кейсов показываются **отдельной таблицей/строкой**. О датах обучения моделей ничего не утверждаем.
+**Dates.** For every case we record `fix_date` and `post_cutoff` (fix after **2026-06-30**, the boundary lives in the config). Requirement: **at least 50% of the new cases with a fix after 2026-06-30**. In the README the results of such cases are shown in a **separate table/row**. We make no claims about model training dates.
 
-## 2a. Решения владельца (PR #28)
+## 2a. Owner's decisions (PR #28)
 
-**Эталон для Unity.** Допускается ctest-тест модуля целиком, если выполнены **все** условия:
-1. На базе в этом модуле падают только тесты, добавленные или изменённые апстрим-диффом; все остальные тесты модуля проходят 3/3. Иначе — в журнал отказов, код причины `noisy_module`.
-2. Если у проекта есть фильтр уровня функции (`unity_fixture -n/-g` или аналог), используем его; модуль целиком — только когда фильтра нет.
-3. В `case.yaml` поле `bug_test_granularity: function | ctest_module`; оно видно в отчёте и README.
+**Reference for Unity.** A whole-module ctest test is allowed if **all** of the following hold:
+1. On the base, only tests added or changed by the upstream diff fail in this module; all other tests of the module pass 3/3. Otherwise — to the reject log, with reason code `noisy_module`.
+2. If the project has a function-level filter (`unity_fixture -n/-g` or similar), we use it; the whole module only when there is no filter.
+3. `case.yaml` gets the field `bug_test_granularity: function | ctest_module`; it is visible in the report and the README.
 
-Это **изменение протокола**: оно описывается в `docs/protocol.md` и `docs/DECISIONS.md` в одном из PR реализации (PR 1 и PR 6 раздела 8), не задним числом. Десять существующих кейсов не меняются и не получают поле.
+This is a **protocol change**: it is described in `docs/protocol.md` and `docs/DECISIONS.md` in one of the implementation PRs (PR 1 and PR 6 of section 8), not retroactively. The ten existing cases do not change and do not get the field.
 
-**Сеть при сборке — нет.** Ни в песочнице верификатора, ни у агента. Submodules (Unity, CMock и т.п.) заранее кладутся в замороженный снимок на зафиксированных коммитах; коммиты записываются в `case.yaml` (поле `submodules`: путь + коммит). Каждый кандидат пилота обязан собраться и пройти тест с `--network none`; иначе отказ с причиной `needs_network_dependency`. Клонирование и подготовка снимка идут отдельным предыдущим шагом майнера; сборка и тесты — уже без сети.
+**Network during the build — none.** Neither in the verifier's sandbox nor for the agent. Submodules (Unity, CMock, etc.) are put into the frozen snapshot in advance at pinned commits; the commits are recorded in `case.yaml` (field `submodules`: path + commit). Every pilot candidate must build and pass its test with `--network none`; otherwise it is rejected with the reason `needs_network_dependency`. Cloning and preparing the snapshot is a separate earlier step of the miner; the build and tests then run without network.
 
-**Пилот** проверяет только конвейер; итоговое распределение по источникам из-за пилота не меняется. Сборки и тесты кандидатов в Actions разрешены после слияния владельцем PR с workflow. Запуски AI-агентов запрещены. Перенос в `cases/` и создание `bench-in-*` делает только владелец.
+**The pilot** checks only the pipeline; the final distribution across sources does not change because of the pilot. Candidate builds and tests in Actions are allowed after the owner merges the PR with the workflow. Running AI agents is forbidden. Moving to `cases/` and creating `bench-in-*` is done only by the owner.
 
-## 3. Нужна доработка продукта (отдельная задача в D:\c-plus после пилота; в этом PR не делается)
+## 3. Product work needed (a separate task in D:\c-plus after the pilot; not done in this PR)
 
-Все оценки трудозатрат — **оценка**, не обязательство.
+All effort estimates are **estimates**, not commitments.
 
-| Что нужно в `cplus` | Для кого | Оценка |
+| What is needed in `cplus` | For whom | Estimate |
 |---|---|---|
-| Эталонный блок для Unity-функции (`void test_*(void)`) в `reference_overlay` + тест на режим эталона | FreeRTOS-библиотеки, mbedTLS | малая: 2–4 дня |
-| Фильтр одной Unity-функции внутри исполняемого файла (или правило «эталон = ctest-тест целиком») | FreeRTOS-библиотеки | малая: 2–4 дня; решение по семантике нужно от владельца |
-| Распознавание тестов в mbedTLS (`.data`-строки и `.function`-макросы), имя = пара «набор + строка» | mbedTLS | средняя: 1–2 недели |
-| Тест-команда для проектов на Make без CTest (`make test`/свой раннер), разбор имён | littlefs, часть NuttX | средняя: 1–2 недели |
-| `west build -b native_sim` + запуск `zephyr.exe`, ztest (`ZTEST(suite, name)`), фильтр теста, образ с toolchain и модулями | Zephyr | большая: 3–5 недель; сначала проверка осуществимости |
-| NuttX `sim:ostest`, два репозитория (nuttx + nuttx-apps) с закреплёнными коммитами | NuttX | большая: ≥ 4 недели; осуществимость **не проверена** |
-| Сеть при сборке: решение владельца — сети нет. Нужно убедиться, что `cplus` строит и тестирует кейс с выключенной сетью (`network: "off"` есть в манифесте, `project_manifest.py:55`; работает ли оно для сборки, **не установлено**) | все источники | малая: проверка в пилоте |
-| Поле `bug_test_granularity` и `submodules` в бенч-схеме, режим «ctest-модуль целиком» с проверкой `noisy_module` | FreeRTOS-семейство | малая, в бенч-обвязке (PR 6 раздела 8) |
+| Reference block for a Unity function (`void test_*(void)`) in `reference_overlay` + a test for the reference mode | FreeRTOS libraries, mbedTLS | small: 2–4 days |
+| Filter for a single Unity function inside an executable (or the rule "reference = whole ctest test") | FreeRTOS libraries | small: 2–4 days; the semantics need a decision from the owner |
+| Test recognition in mbedTLS (`.data` rows and `.function` macros), name = pair "suite + row" | mbedTLS | medium: 1–2 weeks |
+| Test command for Make projects without CTest (`make test`/own runner), name parsing | littlefs, part of NuttX | medium: 1–2 weeks |
+| `west build -b native_sim` + running `zephyr.exe`, ztest (`ZTEST(suite, name)`), test filter, an image with the toolchain and modules | Zephyr | large: 3–5 weeks; feasibility check first |
+| NuttX `sim:ostest`, two repositories (nuttx + nuttx-apps) with pinned commits | NuttX | large: ≥ 4 weeks; feasibility **not verified** |
+| Network during the build: owner's decision — no network. We need to confirm that `cplus` builds and tests a case with the network off (`network: "off"` exists in the manifest, `project_manifest.py:55`; whether it works for the build is **not established**) | all sources | small: a check in the pilot |
+| Fields `bug_test_granularity` and `submodules` in the bench schema, the "whole ctest module" mode with the `noisy_module` check | FreeRTOS family | small, in the bench harness (PR 6 of section 8) |
 
-Модули west в приватный снимок включать допустимо, только нужные для сборки и только если лицензии позволяют; размер измеряется **в пилоте**, не сейчас.
+West modules may be included in the private snapshot only if they are needed for the build and only if the licenses allow it; the size is measured **in the pilot**, not now.
 
-## 4. Пилот: 10 кандидатов
+## 4. Pilot: 10 candidates
 
-Состав (подтверждён владельцем): **5 FreeRTOS-Plus-TCP + 5 из ядровых библиотек FreeRTOS (coreMQTT, coreHTTP, coreJSON)** вместо 5 mbedTLS (причина в одной строке в разделе 1). Все 10 из одного семейства FreeRTOS, то есть в пределах потолка 30 из 100. Обоснование: тот же Unity/CMake/ctest-стек, MIT, есть фиксы после 2026-06-30 (coreMQTT#383, #382, Plus-TCP#1357). Недостаток: пилот проверяет один тест-стек; поэтому в пилот входит измерение размера снимка, времени сборки и проверка `--network none` с submodules в снимке. Пилот проверяет конвейер и не меняет распределение по источникам.
+Composition (confirmed by the owner): **5 FreeRTOS-Plus-TCP + 5 from the FreeRTOS core libraries (coreMQTT, coreHTTP, coreJSON)** instead of 5 mbedTLS (reason in one line in section 1). All 10 are from one FreeRTOS family, so within the cap of 30 of 100. Rationale: the same Unity/CMake/ctest stack, MIT, fixes after 2026-06-30 exist (coreMQTT#383, #382, Plus-TCP#1357). Drawback: the pilot exercises one test stack; therefore the pilot includes measuring the snapshot size and build time and checking `--network none` with submodules in the snapshot. The pilot checks the pipeline and does not change the distribution across sources.
 
-Успех пилота (пороги — мои предложения):
-1. Пайплайн дошёл от `discover` до PR `candidates/` без ручных правок.
-2. Каждый отказ записан с кодом причины; записей без причины нет.
-3. Хотя бы 3 из 10 прошли весь фильтр, включая сборку и тест с `--network none`; время сборки и размер измерены и записаны (заменят оценки). Не собравшиеся без сети — в журнале с `needs_network_dependency`; модуль с лишними падениями — `noisy_module`.
-4. Повтор запуска даёт те же результаты baseline.
-5. Установлено на этих 10, судит ли `cplus` Unity-кандидат в режиме эталона: либо «да», либо точная причина отказа (вход для задачи раздела 3).
-6. Измерен размер приватного снимка; если включены модули/submodules, указаны лицензии.
+Pilot success (thresholds are my proposals):
+1. The pipeline went from `discover` to a `candidates/` PR without manual edits.
+2. Every rejection is recorded with a reason code; there are no entries without a reason.
+3. At least 3 of 10 passed the whole filter, including the build and the test with `--network none`; build time and size are measured and recorded (they replace the estimates). Those that did not build without network are in the log with `needs_network_dependency`; a module with extra failures — `noisy_module`.
+4. A repeated run gives the same baseline results.
+5. It is established, on these 10, whether `cplus` judges a Unity candidate in reference mode: either "yes", or the exact reason for refusal (input for the task in section 3).
+6. The size of the private snapshot is measured; if modules/submodules are included, their licenses are listed.
 
-Пилот не запускает агентов и не публикует кейсы.
+The pilot does not run agents and does not publish cases.
 
-## 5. Схема каталогов, журнал отказов, scripts, workflow
+## 5. Directory layout, reject log, scripts, workflow
 
 ```
-candidates/                      # не cases/; публикация и перенос только владельцем
+candidates/                      # not cases/; publishing and moving only by the owner
   <id>/
-    case.yaml                    # схема как у cases/: id, repo, base, upstream_fix, bug_test, reference_selection,
+    case.yaml                    # schema as in cases/: id, repo, base, upstream_fix, bug_test, reference_selection,
                                  # issue_url, fix_url, license, category, build, test, baseline_reproduction
-    meta.yaml                    # source, spdx, fix_date, post_cutoff, upstream_pr, fuzz_origin (пусто или ссылка),
+    meta.yaml                    # source, spdx, fix_date, post_cutoff, upstream_pr, fuzz_origin (empty or a link),
                                  # dedupe_key, mined_run_url, miner_version
-    ISSUE.md                     # черновик; удалённые подсказки перечислены в ISSUE.removals.md
-    baseline.log                 # 3 прогона на base (FAIL) и 3 на fix (PASS), урезанные
-  _rejected/<source>.jsonl       # журнал отказов, только дописывается
-  _runs/<run-id>/summary.json    # сколько просмотрено, сколько отсеяно по причинам
+    ISSUE.md                     # draft; removed hints are listed in ISSUE.removals.md
+    baseline.log                 # 3 runs on base (FAIL) and 3 on fix (PASS), trimmed
+  _rejected/<source>.jsonl       # reject log, append-only
+  _runs/<run-id>/summary.json    # how many were reviewed, how many dropped per reason
 ```
 
-Запись журнала (JSON-строка): `{"source","project","ref","fix_commit","stage","reason_code","detail","fix_date","miner_run"}`. `stage`: `discover | static | build | baseline | fix_run | license | issue | cap`. Коды: `no_test_in_diff`, `test_only_fix`, `duplicate_backport`, `base_not_failing_3of3`, `fix_not_passing_3of3`, `build_failed`, `over_30_min`, `needs_hardware`, `needs_network_dependency`, `noisy_module`, `test_not_selectable` (как fmt #4498), `unsupported_by_verifier` (формат из раздела 3), `license_unclear`, `no_issue_text`, `project_cap`, `fix_runs_not_clean` (в прогонах с фиксом красный любой ctest-тест, не только выбранный модуль; стадия fix_run), `not_a_behavior_bug` (решение владельца при просмотре черновика: исправление не про поведение, например предупреждения компилятора; стадия owner_review), `submodule_changed_by_fix` (исправление меняет коммиты подмодулей: базу нельзя собрать на тех же зависимостях; стадия baseline). В публичных результатах это «не кандидат», не NOT_VERIFIABLE. Дедупликация бэкпортов — как в первой версии плана: один ключ на суть правки, бэкпорты в ветки считаются одним кейсом (пример: mbedTLS #10984 и #10985).
+Journal entry (JSON line): `{"source","project","ref","fix_commit","stage","reason_code","detail","fix_date","miner_run"}`. `stage`: `discover | static | build | baseline | fix_run | license | issue | cap`. Codes: `no_test_in_diff`, `test_only_fix`, `duplicate_backport`, `base_not_failing_3of3`, `fix_not_passing_3of3`, `build_failed`, `over_30_min`, `needs_hardware`, `needs_network_dependency`, `noisy_module`, `test_not_selectable` (as fmt #4498), `unsupported_by_verifier` (a format from section 3), `license_unclear`, `no_issue_text`, `project_cap`, `fix_runs_not_clean` (in the runs with the fix, any ctest test is red, not only the selected module; stage fix_run), `not_a_behavior_bug` (owner's decision when reviewing a draft: the fix is not about behavior, for example compiler warnings; stage owner_review), `submodule_changed_by_fix` (the fix changes submodule commits: the base cannot be built on the same dependencies; stage baseline). In public results this is "not a candidate", not NOT_VERIFIABLE. Backport deduplication is as in the first version of the plan: one key per substance of the change, backports to branches count as one case (example: mbedTLS #10984 and #10985).
 
-`scripts/mine/`: `discover.py` (адаптеры GitHub), `filters.py` (тест+исходник в диффе, не бэкпорт, SPDX из allowlist, дата), `baseline.py` (клон, сборка, 3+3 прогона, лимит времени), `draft.py`, `rejects.py`, `cap.py` (потолок 30% от 100). Тесты: записанные ответы API (без сети), временные git-репозитории, проверка схемы против `cases/*/case.yaml`.
+`scripts/mine/`: `discover.py` (GitHub adapters), `filters.py` (test + source in the diff, not a backport, SPDX from the allowlist, date), `baseline.py` (clone, build, 3+3 runs, time limit), `draft.py`, `rejects.py`, `cap.py` (cap of 30% of 100). Tests: recorded API responses (no network), temporary git repositories, schema check against `cases/*/case.yaml`.
 
-`.github/workflows/mine-candidates.yml`: только `workflow_dispatch` (`source`, список или запрос, `max_candidates`); джобы `discover` (без сборок, `contents: read`) → `baseline` (матрица, `max-parallel`, `timeout-minutes: 30`, кеш) → `collect` (артефакт после скана секретов как в `run-claude-code.yml`) → `record` (PR с `candidates/`; единственная джоба с записью; чужой код собирается без секретов). Доступа к `bench-in-*` и ключам агентов нет. Тяжёлые сборки только в Actions.
+`.github/workflows/mine-candidates.yml`: only `workflow_dispatch` (`source`, a list or a query, `max_candidates`); jobs `discover` (no builds, `contents: read`) → `baseline` (matrix, `max-parallel`, `timeout-minutes: 30`, cache) → `collect` (artifact after a secret scan as in `run-claude-code.yml`) → `record` (PR with `candidates/`; the only job with write access; third-party code is built without secrets). No access to `bench-in-*` and no agent keys. Heavy builds only in Actions.
 
-## 6. Изменения в docs/protocol.md и docs/DECISIONS.md (после «да»)
+## 6. Changes to docs/protocol.md and docs/DECISIONS.md (after a "yes")
 
-`docs/protocol.md`, раздел «Candidate selection»: критерии отбора; дедупликация бэкпортов; потолок 30% от 100; поля `fix_date`, `post_cutoff` и отдельное представление результатов кейсов после 2026-06-30; правило `fuzz_origin` только по прямой ссылке; журнал отказов вместо NOT_VERIFIABLE; заморозка `bug_test` до запуска агента без изменений. `docs/DECISIONS.md`, запись BENCH-20: порядок источников по возможностям верификатора; `candidates/` отдельно от `cases/`; потолок; граница даты без утверждений о моделях; Zephyr/NuttX/littlefs ждут доработки продукта; модули west в снимок только нужные и по лицензии.
+`docs/protocol.md`, section "Candidate selection": selection criteria; backport deduplication; the 30%-of-100 cap; the fields `fix_date`, `post_cutoff` and a separate presentation of results for cases after 2026-06-30; the `fuzz_origin` rule only by a direct reference; a reject log instead of NOT_VERIFIABLE; freezing `bug_test` before the agent runs, with no changes. `docs/DECISIONS.md`, entry BENCH-20: source order by verifier capabilities; `candidates/` separate from `cases/`; the cap; the date boundary without claims about models; Zephyr/NuttX/littlefs wait for product work; west modules in the snapshot only as needed and by license.
 
-## 7. Риски и что не делаем
+## 7. Risks and what we do not do
 
-Риски: Unity в режиме эталона не проверен (раздел 0); сеть при сборке (submodules); размеры снимков и время сборки (**не проверено**); нестабильные тесты (условие 3/3); лицензии issue-текстов (SPDX записываем, оценку делает владелец); чужой код в CI (изоляция джоб); перекос к проектам с удобными тестами (отражаем в «Limits» README).
+Risks: Unity in reference mode is not verified (section 0); network during the build (submodules); snapshot sizes and build time (**not verified**); flaky tests (the 3/3 condition); licenses of issue texts (we record SPDX, the owner makes the assessment); third-party code in CI (job isolation); bias toward projects with convenient tests (reflected in the README "Limits").
 
-Не делаем: эксплойты, закрытые воспроизведения OSS-Fuzz, публикацию кейсов, `bench-in-*`, перенос `candidates/` в `cases/`, запуск агентов, Arduino, смену метода вердикта, выводы «какой агент лучше», доработку `cplus` в этом PR.
+We do not do: exploits, closed OSS-Fuzz reproductions, publishing cases, `bench-in-*`, moving `candidates/` to `cases/`, running agents, Arduino, changing the verdict method, conclusions about "which agent is better", changes to `cplus` in this PR.
 
-## 8. Разбивка на PR
+## 8. PR breakdown
 
-Порядок работы: маленькие PR; в каждом тесты и зелёный CI; после PR я пишу «готово, остановился», владелец сливает сам. Запуск пилота в Actions — только после слияния PR с workflow.
+Way of working: small PRs; tests and green CI in each; after a PR I write "done, stopped", and the owner merges it. The pilot run in Actions only after the PR with the workflow is merged.
 
-1. Схема `candidates/` + валидатор + docs/protocol.md и DECISIONS.
-2. `filters.py`, `rejects.py`, `cap.py` + тесты.
-3. `discover.py` для GitHub + дедупликация бэкпортов + фикстуры.
-4. `baseline.py` для CMake-проектов + тесты + каркас `mine-candidates.yml` (только discover).
-5. Джобы baseline/collect/record + тесты политики артефактов.
-6. Расширение бенч-обвязки `verify_cases.py` под Unity (после решения по семантике эталона; отдельно от продукта).
-7. Пилот (после «да») и отчёт с реальными цифрами.
-8. Дальше источники по одному PR, по мере готовности `cplus` (задачи раздела 3 живут в D:\c-plus).
+1. `candidates/` schema + validator + docs/protocol.md and DECISIONS.
+2. `filters.py`, `rejects.py`, `cap.py` + tests.
+3. `discover.py` for GitHub + backport deduplication + fixtures.
+4. `baseline.py` for CMake projects + tests + the `mine-candidates.yml` skeleton (discover only).
+5. Jobs baseline/collect/record + artifact policy tests.
+6. Extending the bench harness `verify_cases.py` for Unity (after the decision on reference semantics; separate from the product).
+7. Pilot (after a "yes") and a report with real numbers.
+8. Then sources one PR at a time, as `cplus` becomes ready (the section 3 tasks live in D:\c-plus).
 
-## Открытые вопросы
+## Open questions
 
-Нет: ответы владельца 1–4 внесены (раздел 2a). Следующий шаг — PR 1 из раздела 8 после слияния этого PR.
+None: the owner's answers 1–4 are incorporated (section 2a). The next step is PR 1 of section 8 after this PR is merged.
